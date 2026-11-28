@@ -128,6 +128,9 @@ including the Plotly report chart.
   to eval-only with a warning. The vca filter options (`blocksize`, `n`, `lowpass`,
   `simd`, `brightness`, `chroma`) are set in the same tab — only non-defaults are sent
   to the filter, and the effective options are recorded in each report's vca meta.
+  Eval scoring (structural / compressed-rate / composite) is optional in
+  `compute` mode and off by default — the vca score is the only scored series;
+  tick *also compute eval scores* to score both. The `eval` engine always scores.
 - When a job completes, per-second scores are written to
   **`<output-folder>/<basename>.<ext>.score`** (JSON, schema `score-v1`: per-second
   `complexity` — `vca_score` in compute jobs, `complexity_estimate` otherwise — plus

@@ -87,12 +87,16 @@ options are recorded in the report's `vca` meta.
 When a job runs the compute engine, **vca_score is the headline**:
 `top_intervals` is computed on it (basis `vca`), the `.score` file's
 per-second `complexity` = vca_score, and `score_model` = `vca-compute-v1`.
-The eval scores are still computed and reported — the composite curve is
-demoted to the chart legend. Eval-only runs (the default) are unchanged: vca
-columns are NA in CSV, `vca: null` in JSON. A missing vca binary degrades to
-eval-only + `VCA_ENGINE_UNAVAILABLE` warning (the job completes); a failed
-filter pass fails the job (`E_VCA_FILTER_FAILED`, exit 3, real rc + stderr
-tail).
+The eval scoring is **optional in compute mode and off by default** (config
+`eval_scores`, "also compute eval scores" in the Config tab): by default the
+eval score set stays NA and the vca series is the only scored one; when on,
+both are computed and the composite curve is demoted to the chart legend.
+The eval engine always scores (the flag is ignored for it); a compute run
+that degraded to eval-only (missing vca binary) always scores eval. Eval-only
+runs (the default engine) are unchanged: vca columns are NA in CSV, `vca:
+null` in JSON. A missing vca binary degrades to eval-only +
+`VCA_ENGINE_UNAVAILABLE` warning (the job completes); a failed filter pass
+fails the job (`E_VCA_FILTER_FAILED`, exit 3, real rc + stderr tail).
 
 ## 4. Ranking basis + top intervals
 
