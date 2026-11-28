@@ -63,11 +63,36 @@ NA everywhere else — never faked.
 measured by `benchmark-decode` (P4) but per-second decode cost is not
 produced; whole-file averages are never copied into bins.
 
+**vca_score** (`vca-compute-v1`, the **compute** engine) = weighted blend of
+percentile ranks of the per-bin **mean DCT energy E** and **mean temporal
+change h**, weights from config `scores.vca` (`e=1.0`, `h=0.0` — E-only by
+default; weights renormalize over what is available, all-NA bins stay NA).
+The engine runs one extra FFmpeg pass with the VCA-FFmpeg filter
+([cd-athena/VCA-FFmpeg](https://github.com/cd-athena/VCA-FFmpeg): `vca` on
+CPU, `vca_cuda` on NVIDIA sm_75…sm_120 — `hwupload_cuda` in front, pinned per
+job by `CUDA_VISIBLE_DEVICES=GPU-<uuid>`): a per-frame 32×32 integer DCT over
+luma blocks, written as a `POC,E,h` CSV — E = mean normalized low-pass DCT
+energy of the frame, h = mean |ΔE| vs the previous frame (0 on the first).
+Rows zip with the access units in decode order; **any count mismatch NAs the
+whole vca set for the run** (`VCA_FRAME_COUNT_MISMATCH`) — never a partial
+alignment. CPU and GPU output is bit-exact.
+
+When a job runs the compute engine, **vca_score is the headline**:
+`top_intervals` is computed on it (basis `vca`), the `.score` file's
+per-second `complexity` = vca_score, and `score_model` = `vca-compute-v1`.
+The eval scores are still computed and reported — the composite curve is
+demoted to the chart legend. Eval-only runs (the default) are unchanged: vca
+columns are NA in CSV, `vca: null` in JSON. A missing vca binary degrades to
+eval-only + `VCA_ENGINE_UNAVAILABLE` warning (the job completes); a failed
+filter pass fails the job (`E_VCA_FILTER_FAILED`, exit 3, real rc + stderr
+tail).
+
 ## 4. Ranking basis + top intervals
 
 `--rank-by auto` picks: composite → structural → compressed (first with
 values); an explicitly requested basis with no values falls back the same
-way. `top_intervals` slides a window (`scores.window_seconds`, default 5 s)
+way. A compute-engine job overrides the basis: `top_intervals` runs on
+`vca_score` (basis `vca`) regardless of `--rank-by`. `top_intervals` slides a window (`scores.window_seconds`, default 5 s)
 over the bins, scores each window by the **mean of its bin scores** (windows
 need ≥half their bins scored), sorts descending, and greedily picks the top
 10 **non-overlapping** windows (tie-break: earlier start). Each interval

@@ -15,8 +15,9 @@
 # input mounted read-only at /input, reports at /reports, scores at
 # /reports/scores (the output folder; scores land as <basename>.<ext>.score).
 # Bind: localhost -> loopback only, 0.0.0.0 -> all interfaces, an IP -> that
-# interface. GPU pinned by UUID via CUDA_VISIBLE_DEVICES (numeric values are
-# CUDA ordinals, not nvidia-smi indexes — the UUID keeps the pin unambiguous).
+# interface. GPU: all visible GPUs are exposed (--gpus all); --gpu N resolves
+# the vca compute engine's default card (VCA_PRESELECT_GPU=UUID, no pin —
+# the Config-tab picker overrides; per-job pinning happens inside the app).
 set -euo pipefail
 
 IMAGE=${VCA_IMAGE:-boris271142/vca:latest}
@@ -115,7 +116,7 @@ if [ -z "$GPUS" ]; then
 else
   echo "$GPUS" | sed 's/^/  /'
   if [ -z "$GPU_ANSWER" ]; then
-    GPU_ANSWER=$(ask "use a GPU for vca (GPU decode/benchmark)?" "yes")
+    GPU_ANSWER=$(ask "use a GPU for the vca compute engine?" "yes")
   fi
   case "$GPU_ANSWER" in
     [Yy]*)
@@ -128,12 +129,13 @@ else
           echo "no such GPU index (0-$((NGPU-1)))"
         done
       fi
-      CVD=$(nvidia-smi -i "$GPU_INDEX" --query-gpu=uuid --format=csv,noheader) \
+      PRESELECT=$(nvidia-smi -i "$GPU_INDEX" --query-gpu=uuid --format=csv,noheader) \
         || fail "nvidia-smi: could not resolve the UUID of GPU $GPU_INDEX"
-      # Pin by UUID: a numeric CUDA_VISIBLE_DEVICES value is a CUDA ordinal,
-      # which does not follow nvidia-smi numbering on all hosts.
-      GPU_ARGS=(--gpus all -e CUDA_VISIBLE_DEVICES="$CVD")
-      echo "  GPU $GPU_INDEX pinned ($CVD; index 0 inside the container)" ;;
+      # No pin: all GPUs stay visible to the container so the Config-tab
+      # picker can switch cards; --gpu N sets the vca compute engine's
+      # default card only (per-job pinning by UUID happens inside the app).
+      GPU_ARGS=(--gpus all -e VCA_PRESELECT_GPU="$PRESELECT")
+      echo "  GPU $GPU_INDEX preselected for the vca compute engine ($PRESELECT; the Config tab can switch cards)" ;;
     *) echo "  GPU declined — continuing without GPU" ;;
   esac
 fi
@@ -180,5 +182,5 @@ echo "  bind:    $BIND"
 echo "  input:   $INPUT_DIR -> /input (read-only)"
 echo "  output:  $OUTPUT_DIR -> /reports/scores (scores: <name>.<ext>.score)"
 echo "  reports: $REPORTS_DIR -> /reports"
-[ "${#GPU_ARGS[@]}" -gt 0 ] && echo "  gpu:     pinned for GPU decode/benchmark" || echo "  gpu:     none"
+[ "${#GPU_ARGS[@]}" -gt 0 ] && echo "  gpu:     all visible; vca compute on GPU $GPU_INDEX by default (Config tab can switch)" || echo "  gpu:     none"
 echo "  container: $NAME (docker logs $NAME | docker rm -f $NAME)"

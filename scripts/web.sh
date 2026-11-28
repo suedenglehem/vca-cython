@@ -10,12 +10,14 @@
 #   scripts/web.sh start --input ~/vca-media --output ~/vca-scores
 #   VCA_PORT=8082 VCA_HOST_DIR=~/media scripts/web.sh start
 #
-#   VCA_GPU=<n>  expose nvidia-smi GPU <n> to the container, via
-#                CUDA_VISIBLE_DEVICES=<uuid of n> on docker run (resolved at
-#                start: numeric CVD values are CUDA ordinals, not nvidia-smi
-#                indexes). Inside the container it appears as GPU 0, so the CLI
-#                inside and the web's GPU operations use device 0; the Config
-#                tab shows the detected name ("GPU used: …"). Default: no GPU.
+#   VCA_GPU=<n>  default-pick nvidia-smi GPU <n> for the vca compute engine:
+#                resolved to a UUID at start and passed as
+#                VCA_PRESELECT_GPU=<uuid> (the Config tab's GPU picker
+#                overrides it; per-job pinning happens in the app, by UUID).
+#                All GPUs are exposed to the container (--gpus all) — no
+#                CUDA_VISIBLE_DEVICES pin, which would hide every other card
+#                from the picker. Default: no preselect (auto = lowest smi
+#                index).
 #   scripts/web.sh restart  (VCA_GPU is carried through restart)
 set -euo pipefail
 
@@ -55,30 +57,36 @@ case "$cmd" in
     [ -d "$HOST_DIR" ] || { echo "input dir missing: $HOST_DIR" >&2; exit 1; }
     mkdir -p "$OUT_DIR" "$REPORTS_DIR"
     GPU_ARGS=()
-    if [ -n "${VCA_GPU:-}" ]; then
-      case "$VCA_GPU" in
-        (*[!0-9]*|'') echo "VCA_GPU must be a non-negative integer (nvidia-smi index)" >&2; exit 2 ;;
-      esac
-      CVD="$VCA_GPU"
-      if command -v nvidia-smi >/dev/null 2>&1; then
-        nvidia-smi -i "$VCA_GPU" --query-gpu=index,name --format=csv,noheader >/dev/null 2>&1 \
+    PRE_ARGS=()
+    HAVE_GPU=0
+    if command -v nvidia-smi >/dev/null 2>&1; then
+      # All GPUs are exposed; the vca compute engine pins its per-job ffmpeg
+      # subprocess inside the app by UUID (the Config tab picks the card).
+      GPU_ARGS=(--gpus all)
+      HAVE_GPU=1
+      GPU_COUNT=$(nvidia-smi --query-gpu=index --format=csv,noheader | wc -l)
+      if [ -n "${VCA_GPU:-}" ]; then
+        case "$VCA_GPU" in
+          (*[!0-9]*|'') echo "VCA_GPU must be a non-negative integer (nvidia-smi index)" >&2; exit 2 ;;
+        esac
+        # Default pick by UUID, not by number: a numeric CUDA_VISIBLE_DEVICES
+        # value is a CUDA ORDINAL, which does not follow nvidia-smi numbering
+        # on hosts without CUDA_DEVICE_ORDER (FASTEST_FIRST — on a
+        # 3090/3080Ti/3090 box, ordinal 1 is a 3090, not the 3080 Ti).
+        # This is a preselect, NOT a pin: the container sees every GPU and
+        # the Config tab's picker overrides it.
+        PRESELECT=$(nvidia-smi -i "$VCA_GPU" --query-gpu=uuid --format=csv,noheader) \
           || { echo "nvidia-smi: GPU $VCA_GPU not found" >&2; exit 1; }
-        # Pin by UUID, not by number: a numeric CUDA_VISIBLE_DEVICES value is
-        # a CUDA ORDINAL, which does not follow nvidia-smi numbering on hosts
-        # without CUDA_DEVICE_ORDER (FASTEST_FIRST — on a 3090/3080Ti/3090
-        # box, CVD=1 is a 3090, not the 3080 Ti). The UUID keeps VCA_GPU's
-        # documented meaning (nvidia-smi index) unambiguous for CUDA, for
-        # nvidia-smi -i, and for the web's "GPU used" display.
-        CVD=$(nvidia-smi -i "$VCA_GPU" --query-gpu=uuid --format=csv,noheader) \
-          || { echo "nvidia-smi: could not resolve the UUID of GPU $VCA_GPU" >&2; exit 1; }
+        PRESELECT_NAME=$(nvidia-smi -i "$VCA_GPU" --query-gpu=name --format=csv,noheader)
+        PRE_ARGS=(-e "VCA_PRESELECT_GPU=$PRESELECT")
       fi
-      # All GPU device nodes are exposed; CUDA_VISIBLE_DEVICES pins the one
-      # we want, renumbered to index 0 inside the container.
-      GPU_ARGS=(--gpus all -e CUDA_VISIBLE_DEVICES="$CVD")
+    elif [ -n "${VCA_GPU:-}" ]; then
+      echo "VCA_GPU=$VCA_GPU set but nvidia-smi is missing — cannot resolve it" >&2; exit 2
     fi
     docker run --rm -d --name "$NAME" \
       -p "$PORT:8666" \
       "${GPU_ARGS[@]}" \
+      "${PRE_ARGS[@]}" \
       -v "$HOST_DIR:/mnt/host:ro" \
       -v "$OUT_DIR:/mnt/out" \
       -v "$REPORTS_DIR:/reports" \
@@ -90,7 +98,13 @@ case "$cmd" in
     echo "  input root:  $HOST_DIR -> /mnt/host (read-only)"
     echo "  output root: $OUT_DIR -> /mnt/out (scores: <name>.<ext>.score)"
     echo "  reports:     $REPORTS_DIR -> /reports"
-    [ -n "${VCA_GPU:-}" ] && echo "  gpu:         nvidia-smi GPU $VCA_GPU ($CVD; index 0 inside the container)"
+    if [ "$HAVE_GPU" = 1 ]; then
+      if [ -n "${PRESELECT:-}" ]; then
+        echo "  gpu:         all $GPU_COUNT visible; default pick: $PRESELECT_NAME (VCA_GPU=$VCA_GPU)"
+      else
+        echo "  gpu:         all $GPU_COUNT visible, no preselect (auto = lowest smi index)"
+      fi
+    fi
     ;;
   stop)
     docker rm -f "$NAME" >/dev/null 2>&1 \

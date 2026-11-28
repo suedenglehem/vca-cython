@@ -12,7 +12,7 @@ web UI). Completed web-UI jobs also write a compact per-second **score file**
 
 The analyzer keeps three concepts **separate** and never conflates them:
 
-- **(A) source/content complexity** — intrinsic visual difficulty (requires pixel decode; opt-in),
+- **(A) source/content complexity** — intrinsic visual difficulty (requires pixel decode; the opt-in **compute** engine, VCA-FFmpeg DCT filter on CPU or NVIDIA sm_75+ GPU — see `SCORING.md` §vca_score),
 - **(B) encoded-bitstream decoding workload** — syntax/structure the decoder processes,
 - **(C) encoding outcome/quality** — VMAF/PSNR/SSIM of encodes.
 
@@ -50,8 +50,9 @@ is the distribution tree.
 **port** (default 9081), **bind** (`localhost` = loopback only, default;
 `0.0.0.0` = all interfaces; or a specific IP), the **input** (videos,
 read-only), **output** (score files) and **reports** folders, probes
-`nvidia-smi` and pins a GPU when present, starts the container, health-tests
-it, and prints the URL. Non-interactive:
+`nvidia-smi` and — when present — exposes all visible GPUs to the container,
+preselecting one as the default card for the vca compute engine (`--gpu N`),
+starts the container, health-tests it, and prints the URL. Non-interactive:
 
 ```bash
 ./setup.sh --yes --port 9081 --bind localhost \
@@ -117,11 +118,19 @@ including the Plotly report chart.
 - **Input folder** (read-only) and **output folder** are both mapped in the Config tab:
   type a host folder inside the mounted root and Apply switches it. Folders outside the
   mounts are refused.
+- The Config tab also selects the scoring **engine**: `eval` (default — the in-house
+  bitstream pipeline) or `compute` (runs the [VCA-FFmpeg](https://github.com/cd-athena/VCA-FFmpeg)
+  `vca`/`vca_cuda` DCT-energy filter **on top of** eval; per-second `vca_e`/`vca_h`/`vca_score`
+  become the headline). With `compute` + **use gpu**, a card is picked from the eligible
+  (sm_75+) GPUs — `VCA_GPU=<nvidia-smi index>` at container start sets the default pick,
+  the picker overrides it. CPU and GPU output is bit-exact; a missing vca binary degrades
+  to eval-only with a warning.
 - When a job completes, per-second scores are written to
   **`<output-folder>/<basename>.<ext>.score`** (JSON, schema `score-v1`: per-second
-  `complexity` / `structural` / `compressed` / `motion` / `decode_cost` + top intervals;
-  unavailable scores stay `null`, never 0). `--output-dir` sets the output root; default
-  on a plain host run is `reports/scores/`.
+  `complexity` — `vca_score` in compute jobs, `complexity_estimate` otherwise — plus
+  `structural` / `compressed` / `motion` / `decode_cost` / `vca_e` / `vca_h` + top
+  intervals; unavailable scores stay `null`, never 0). `--output-dir` sets the output
+  root; default on a plain host run is `reports/scores/`.
 
 ### Dockerized web UI
 
@@ -134,9 +143,11 @@ scripts/web.sh status | logs | stop | restart
 `web.sh` runs `boris271142/vca:latest` on port **9081** with `--input` mounted
 read-only at `/mnt/host` and `--output` mounted writable at `/mnt/out` (the
 Config tab maps folders inside these mounts; the UI shows the container↔host
-mapping). `VCA_GPU=<n>` exposes nvidia-smi GPU `<n>` to the container (pinned
-by UUID). All knobs are env-overridable (`VCA_PORT`, `VCA_HOST_DIR`,
-`VCA_OUT_DIR`, …).
+mapping). On a GPU host, **all** GPUs are exposed to the container
+(`--gpus all`); `VCA_GPU=<nvidia-smi index>` sets the compute engine's default
+card (UUID-resolved at start, no pin — the Config picker overrides and
+per-job pinning happens inside the app). All knobs are env-overridable
+(`VCA_PORT`, `VCA_HOST_DIR`, `VCA_OUT_DIR`, …).
 
 ## Scripts
 
