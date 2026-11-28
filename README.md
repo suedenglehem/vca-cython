@@ -123,8 +123,11 @@ including the Plotly report chart.
   `vca`/`vca_cuda` DCT-energy filter **on top of** eval; per-second `vca_e`/`vca_h`/`vca_score`
   become the headline). With `compute` + **use gpu**, a card is picked from the eligible
   (sm_75+) GPUs — `VCA_GPU=<nvidia-smi index>` at container start sets the default pick,
-  the picker overrides it. CPU and GPU output is bit-exact; a missing vca binary degrades
-  to eval-only with a warning.
+  the picker overrides it; the GPU pick is a standing preference (shown in both engine
+  modes). CPU and GPU output is bit-exact; a missing vca binary degrades
+  to eval-only with a warning. The vca filter options (`blocksize`, `n`, `lowpass`,
+  `simd`, `brightness`, `chroma`) are set in the same tab — only non-defaults are sent
+  to the filter, and the effective options are recorded in each report's vca meta.
 - When a job completes, per-second scores are written to
   **`<output-folder>/<basename>.<ext>.score`** (JSON, schema `score-v1`: per-second
   `complexity` — `vca_score` in compute jobs, `complexity_estimate` otherwise — plus

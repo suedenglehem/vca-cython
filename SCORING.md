@@ -75,7 +75,14 @@ luma blocks, written as a `POC,E,h` CSV — E = mean normalized low-pass DCT
 energy of the frame, h = mean |ΔE| vs the previous frame (0 on the first).
 Rows zip with the access units in decode order; **any count mismatch NAs the
 whole vca set for the run** (`VCA_FRAME_COUNT_MISMATCH`) — never a partial
-alignment. CPU and GPU output is bit-exact.
+alignment. CPU and GPU output is bit-exact. Filter options (`blocksize`,
+`n`, `lowpass`, `simd`, `brightness`, `chroma` — config section `vca`, Config
+tab in the web UI) are sent to the filter only when they differ from its
+built-in defaults, so the all-default setting yields exactly the proven
+filter string. `brightness`/`chroma` widen the CSV (the extra columns are
+parsed by name and ignored); `n` caps the processed frames — a cap below the
+file's frame count NAs the whole vca set (count mismatch). The effective
+options are recorded in the report's `vca` meta.
 
 When a job runs the compute engine, **vca_score is the headline**:
 `top_intervals` is computed on it (basis `vca`), the `.score` file's
