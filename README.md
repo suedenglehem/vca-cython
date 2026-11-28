@@ -1,4 +1,4 @@
-# Video Bitstream Complexity Analyzer
+# Video Bitstream Complexity Estimation
 
 `vca` is a local, offline CLI (plus a single-user web UI) that analyzes compressed video
 (MPEG-TS, MP4, MOV, WebM, PS containing H.264, HEVC, AV1, MPEG-2, VVC, VP8, VP9, ProRes)
