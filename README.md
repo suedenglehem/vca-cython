@@ -35,7 +35,8 @@ policy, and always reported.
 
 ## Install
 
-Everything runs from the published Docker image `boris271142/vca` (Docker Hub)
+Everything runs from the published Docker image `boris271142/vca` (Docker Hub),
+from the **native install** (no Docker, no root — `setup.sh --mode native`),
 or from the compiled CLI wheel in `wheel/`. No sources are needed — this repo
 is the distribution tree.
 
@@ -59,6 +60,46 @@ starts the container, health-tests it, and prints the URL. Non-interactive:
     --input ~/vca-media --output ~/vca-scores --reports ~/vca-reports --gpu 1
 ./setup.sh --no-gpu            # skip GPU entirely
 ```
+
+### Web UI — native mode (`--mode native`: no Docker, no root)
+
+No Docker access or admin rights? `setup.sh` asks for the install mode —
+**native** installs a self-contained copy under your home folder: portable
+CPython 3.12, the compiled vca wheel + all its dependencies (offline
+wheelhouse), TSDuck (`tsp` + libs), and the static FFmpeg build with the
+vca/vca_cuda filters (`jrottenberg-ffmpeg-sm_75_120`, release `static-v2`) —
+downloaded from GitHub releases with **pinned SHA-256** checksums and unpacked
+into the install folder (default `$HOME/.vca`). The venv is built locally,
+tool paths go to `vca.yaml`, and the installer starts the server, which
+initializes the SQLite DB (`<reports>/vca.db`: job history + settings — the
+same schema the Docker image uses).
+
+```bash
+./setup.sh --mode native                 # interactive: install dir, port, bind, folders, GPU
+./setup.sh --mode native --yes --gpu 1   # unattended with the defaults below
+```
+
+Prompts (defaults): install folder `$HOME/.vca`; input **`./media/input`**;
+output **`./media/output`** (relative to where setup.sh runs); reports
+`<install>/reports`; port 9081; bind `localhost`. Requirements: x86_64 Linux,
+glibc ≥ 2.35 (Ubuntu 22.04+/Debian 12+), `curl`, `unzip` — no root, no Docker.
+
+Manage the server with the generated launcher:
+
+```bash
+~/.vca/native.sh start | stop | restart | status | logs
+```
+
+GPU: when `nvidia-smi` works, `--gpu N` preselects the default card for the
+vca compute engine (Config tab switches); the launcher lets the **host's**
+`libcuda.so.1` win over the CUDA-compat library bundled with the static
+ffmpeg, so compute works against the installed driver.
+
+TS continuity gate: the installer runs the bundled `tsp --version`; if it
+cannot execute on your system (missing distro libs), continuity checks are
+disabled **permanently** (seeded into the stored UI settings; the Config tab
+can re-enable) — MP4/MOV analysis is unaffected. Docker mode runs the same
+probe against the image's `tsp` before the first start.
 
 ### CLI — compiled wheel
 
@@ -159,7 +200,8 @@ per-job pinning happens inside the app). All knobs are env-overridable
 
 | Script | Purpose |
 |---|---|
-| `setup.sh` (repo root) | First-run installer: pull image, port/bind, folder mappings, GPU probe, start, health-test |
+| `setup.sh` (repo root) | First-run installer: docker **or native** mode, port/bind, folder mappings, GPU + tsp probes, start, health-test |
+| `~/.vca/native.sh` (generated) | Native launcher: `start` / `stop` / `restart` / `status` / `logs` |
 | `install.sh` (repo root) | Same installer, findable name (wrapper around `setup.sh`) |
 | `scripts/analyze.sh` | Single-file analysis with **all** `vca analyze` options as arguments; results stored per run in a timestamped folder (JSON/text/CSV/HTML) |
 | `scripts/EXAMPLES.md` | Worked examples with exact commands, exit codes, and output-file inventory |

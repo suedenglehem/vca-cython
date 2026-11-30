@@ -55,6 +55,40 @@ vca analyze <your-file.ts> --mode header --out ./reports/out
   them from config (`tools.*`) or `PATH` and reports them in
   `vca capabilities`. The Docker image is the fully contained artifact.
 
+## Native install (`./setup.sh --mode native` — no Docker, no root)
+
+`setup.sh` asks **docker or native** first. Native installs a fully local vca
+into your home directory (no sudo, no system Python), downloading only
+SHA-256-pinned assets:
+
+- **CPython 3.12** (portable build) + the compiled vca wheel + its full
+  dependency set (offline wheelhouse) + **TSDuck** (`tsp` and its two
+  libraries) + the **static FFmpeg** from
+  `github.com/suedenglehem/jrottenberg-ffmpeg-sm_75_120` (release
+  `static-v2`: git-master build with the vca/vca_cuda decode-cost filters and
+  the CUDA compatibility library; one build for analysis and compute).
+- The installer asks for input/output/reports folders (defaults
+  `./media/input`, `./media/output`), port and bind address; then creates the
+  venv, writes the tool config, probes your GPUs (optional — absent GPU means
+  CPU compute), and **probes `tsp`**: if it cannot run on your distro, TS
+  continuity checks are **permanently disabled** (MP4/WebM analysis is
+  unaffected; the Config tab shows the state).
+- `~/.vca/native.sh` starts/stops the server (`start` `stop` `restart`
+  `status` `logs`); it starts on install and writes its log + pidfile into
+  the reports folder. On a GPU host the launcher makes the **host NVIDIA
+  driver** win over the bundled compatibility library automatically.
+- Platform: x86_64 Linux with **glibc ≥ 2.35** (Ubuntu 22.04+, Debian 12+);
+  needs `curl` and `unzip`.
+
+### Persistence (docker and native alike)
+
+Job history and UI settings live in one SQLite database, `vca.db` in the
+reports folder (WAL mode; `jobs` + `settings` tables). The per-job
+`job.json` manifests and `ui.json` are kept as portable mirrors, and history
+is backfilled from them once on first boot — so the web UI's job list and
+settings survive container/launcher restarts even if the mirrors are
+deleted. Jobs interrupted by a restart surface as failed (`E_INTERRUPTED`).
+
 ## Security notes
 
 No authentication — **local/trusted networks only**; inputs are read-only;
