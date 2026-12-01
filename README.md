@@ -44,7 +44,6 @@ is the distribution tree.
 
 ```bash
 ./setup.sh            # interactive: port, bind address, folders, GPU
-./install.sh ...      # same entry, same flags (wrapper around setup.sh)
 ```
 
 `setup.sh` checks Docker, pulls `boris271142/vca:latest`, asks for the web UI
@@ -202,7 +201,6 @@ per-job pinning happens inside the app). All knobs are env-overridable
 |---|---|
 | `setup.sh` (repo root) | First-run installer: docker **or native** mode, port/bind, folder mappings, GPU + tsp probes, start, health-test |
 | `~/.vca/native.sh` (generated) | Native launcher: `start` / `stop` / `restart` / `status` / `logs` |
-| `install.sh` (repo root) | Same installer, findable name (wrapper around `setup.sh`) |
 | `scripts/analyze.sh` | Single-file analysis with **all** `vca analyze` options as arguments; results stored per run in a timestamped folder (JSON/text/CSV/HTML) |
 | `scripts/EXAMPLES.md` | Worked examples with exact commands, exit codes, and output-file inventory |
 | `scripts/web.sh` | Start/stop/restart/status/logs for the Dockerized web UI with `--input`/`--output` folder mounts |

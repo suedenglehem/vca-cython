@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # vca setup — first-run installer for the vca web UI. Run it from the repo
-# root (install.sh is the same entry). No sources needed.
+# root. No sources needed.
 #
 # Two modes (asked; --mode to choose; scripted/non-TTY runs default docker):
 #   docker  — pulls the public image boris271142/vca (Docker Hub) and starts
